@@ -36,7 +36,7 @@ app = FastAPI(title="Jarvis WhatsApp")
 
 @app.get("/health")
 def health():
-    return {"ok": True, "modelo": MODELO}
+    return {"ok": True, "modelo": MODELO, "memoria_24h": memoria._ok}
 
 
 @app.get("/webhook")
