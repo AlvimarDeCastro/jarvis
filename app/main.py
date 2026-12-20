@@ -79,17 +79,63 @@ async def enviar(numero: str, texto: str):
                          json={"messaging_product": "whatsapp", "to": numero,
                                "type": "text", "text": {"body": texto[:4096]}})
         if r.status_code >= 400:
-            log.error("Falha ao enviar para %s: %s", numero, r.text)
+            _erro(f"Falha ao enviar texto para {numero}: {r.text}")
 
 
-async def enviar_audio(numero: str, link: str):
-    async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(f"{GRAPH}/{PHONE_ID}/messages",
+_audio_media_id: str | None = None
+ultimos_erros: deque = deque(maxlen=20)  # visiveis em /debug?token=WHATSAPP_VERIFY_TOKEN
+
+
+def _erro(txt: str):
+    log.error(txt)
+    ultimos_erros.append(f"{time.strftime('%d/%m %H:%M:%S')} {txt[:500]}")
+
+
+async def _subir_audio(link: str) -> str | None:
+    """Baixa o mp3 e sobe para a Meta uma vez; reaproveita o media_id."""
+    global _audio_media_id
+    if _audio_media_id:
+        return _audio_media_id
+    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
+        a = await c.get(link)
+        if a.status_code >= 400:
+            _erro(f"Falha ao baixar audio ({a.status_code})")
+            return None
+        r = await c.post(f"{GRAPH}/{PHONE_ID}/media",
                          headers={"Authorization": f"Bearer {TOKEN}"},
-                         json={"messaging_product": "whatsapp", "to": numero,
-                               "type": "audio", "audio": {"link": link}})
+                         data={"messaging_product": "whatsapp", "type": "audio/mpeg"},
+                         files={"file": ("jarvis.mp3", a.content, "audio/mpeg")})
         if r.status_code >= 400:
-            log.error("Falha ao enviar audio para %s: %s", numero, r.text)
+            _erro(f"Falha ao subir audio para a Meta: {r.text}")
+            return None
+        _audio_media_id = r.json().get("id")
+        return _audio_media_id
+
+
+async def enviar_audio(numero: str, link: str) -> bool:
+    try:
+        mid = await _subir_audio(link)
+        audio = {"id": mid} if mid else {"link": link}
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.post(f"{GRAPH}/{PHONE_ID}/messages",
+                             headers={"Authorization": f"Bearer {TOKEN}"},
+                             json={"messaging_product": "whatsapp", "to": numero,
+                                   "type": "audio", "audio": audio})
+        if r.status_code >= 400:
+            _erro(f"Falha ao enviar audio para {numero}: {r.text}")
+            return False
+        log.info("Audio de apresentacao enviado para %s", numero)
+        return True
+    except Exception as e:
+        _erro(f"Erro no envio do audio para {numero}: {e!r}")
+        return False
+
+
+@app.get("/debug")
+def debug(token: str = ""):
+    if token != VERIFY:
+        raise HTTPException(403)
+    return {"erros": list(ultimos_erros), "audio_media_id": _audio_media_id}
 
 
 async def baixar_midia(media_id: str) -> tuple[bytes, str]:
@@ -179,7 +225,8 @@ async def receber(request: Request):
                     memoria.adicionar(numero, "user", f"[{nome}] {texto}" if nome else texto)
                     memoria.adicionar(numero, "model",
                         "(audio enviado) Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")
-                    await enviar_audio(numero, AUDIO_APRESENTACAO)
+                    if not await enviar_audio(numero, AUDIO_APRESENTACAO):
+                        await enviar(numero, "Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")
                     continue
                 try:
                     saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
