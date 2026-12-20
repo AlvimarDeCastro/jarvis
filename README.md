@@ -8,7 +8,7 @@ WhatsApp → Meta (WhatsApp Cloud API) → Jarvis (este servidor) → Gemini →
 ```
 
 ## O que tem aqui
-- `app/main.py`: servidor (webhook da Meta, transcrição dos áudios dos clientes pelo Gemini, memória da conversa por cliente, envio da resposta, resumo para o advogado).
+- `app/main.py`: servidor (webhook da Meta, transcrição dos áudios e leitura de fotos e PDFs dos clientes pelo Gemini, memória da conversa por cliente, envio da resposta, resumo para o advogado).
 - `app/prompt.py`: monta as instruções do Jarvis a partir das skills em `prompts/`.
 - `prompts/`: cópia integral das skills de atendimento (triagem, entrevista processual e fluidez). Para mudar o comportamento, edite esses arquivos e salve no GitHub: o Render atualiza sozinho.
 - `render.yaml`: publicação no Render (plano gratuito).

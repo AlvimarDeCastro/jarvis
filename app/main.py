@@ -43,11 +43,24 @@ def verificar(request: Request):
     raise HTTPException(403)
 
 
+def gerar(**kw):
+    """Chama o Gemini com ate 4 tentativas (o Gemini as vezes da 503 por excesso de demanda)."""
+    for tentativa in range(4):
+        try:
+            return gemini.models.generate_content(model=MODELO, **kw)
+        except Exception as e:
+            temporario = getattr(e, "code", None) in (429, 500, 502, 503, 504)
+            if not temporario or tentativa == 3:
+                raise
+            log.warning("Gemini indisponivel (%s), tentando de novo", getattr(e, "code", e))
+            time.sleep(2 * (tentativa + 1))
+
+
 def responder_ia(numero: str, nome: str, texto: str) -> str:
     h = historico[numero]
     h.append(types.Content(role="user", parts=[types.Part(text=f"[{nome}] {texto}" if nome else texto)]))
-    r = gemini.models.generate_content(
-        model=MODELO, contents=list(h),
+    r = gerar(
+        contents=list(h),
         config=types.GenerateContentConfig(system_instruction=PROMPT, temperature=0.4),
     )
     saida = (r.text or "").strip()
@@ -75,11 +88,22 @@ async def baixar_midia(media_id: str) -> tuple[bytes, str]:
 
 
 def transcrever(audio: bytes, mime: str) -> str:
-    r = gemini.models.generate_content(
-        model=MODELO,
+    r = gerar(
         contents=[types.Part.from_bytes(data=audio, mime_type=mime),
                   "Transcreva este audio em portugues, palavra por palavra. "
                   "Responda so com a transcricao. Se nao houver fala, responda: (audio sem fala)"],
+    )
+    return (r.text or "").strip()
+
+
+def ler_documento(dados: bytes, mime: str) -> str:
+    r = gerar(
+        contents=[types.Part.from_bytes(data=dados, mime_type=mime),
+                  "Voce e assistente de um escritorio de advocacia (criminal e trabalhista). "
+                  "Diga em 1 linha que documento e este (ex.: RG, CTPS, extrato FGTS, contracheque, "
+                  "TRCT, mandado, nota de culpa, boletim de ocorrencia, print de conversa, comprovante PIX). "
+                  "Depois liste os dados importantes para o caso (nomes, CPF, datas, valores, numero do "
+                  "processo, empresa, cargo, crime). Se estiver ilegivel, diga que esta ilegivel. Seja breve."],
     )
     return (r.text or "").strip()
 
@@ -95,7 +119,21 @@ async def converter(msg: dict) -> str:
             return "(cliente enviou um audio que nao consegui ouvir; peca para escrever ou reenviar)"
     if t == "text":
         return msg["text"]["body"]
-    if t in ("image", "document", "video"):
+    if t in ("image", "document"):
+        m = msg[t]
+        leg = m.get("caption", "")
+        nome = m.get("filename", "")
+        try:
+            dados, mime = await baixar_midia(m["id"])
+            if not (mime.startswith("image/") or mime == "application/pdf"):
+                return f"(cliente enviou o arquivo {nome or mime}; formato que nao consigo abrir, peca PDF ou foto)"
+            leitura = ler_documento(dados, mime)
+            return (f"(cliente enviou {'foto' if t == 'image' else 'documento ' + nome}"
+                    f"{', legenda: ' + leg if leg else ''}. Conteudo lido): {leitura}")
+        except Exception:
+            log.exception("Falha ao ler documento")
+            return "(cliente enviou um arquivo que nao consegui abrir; peca para reenviar em PDF ou foto nitida)"
+    if t == "video":
         leg = msg.get(t, {}).get("caption", "")
         return f"(cliente enviou {t}{' com legenda: ' + leg if leg else ''})"
     return f"(mensagem do tipo {t})"
