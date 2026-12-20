@@ -21,6 +21,8 @@ APP_SECRET = os.environ.get("META_APP_SECRET", "")  # opcional: valida assinatur
 ADVOGADO = os.environ.get("ADVOGADO_WHATSAPP", "")  # numero que recebe os resumos, ex. 5531999999999
 MODELO = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GRAPH = "https://graph.facebook.com/v21.0"
+TEXTO_APRESENTACAO = os.environ.get(
+    "JARVIS_TEXTO", "Eu sou o Jarvis, assistente virtual do doutor Alvimar. Diga o seu nome e como posso te ajudar?")
 # Audio de apresentacao do Jarvis, enviado so na primeira mensagem de cada cliente (mp3/ogg publico)
 AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
@@ -253,9 +255,9 @@ async def receber(request: Request):
                     nome = nomes.get(numero, "")
                     memoria.adicionar(numero, "user", f"[{nome}] {texto}" if nome else texto)
                     memoria.adicionar(numero, "model",
-                        "(audio enviado) Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")
-                    if not await enviar_audio(numero, AUDIO_APRESENTACAO):
-                        await enviar(numero, "Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")
+                        "(audio e texto enviados) " + TEXTO_APRESENTACAO)
+                    await enviar_audio(numero, AUDIO_APRESENTACAO)
+                    await enviar(numero, TEXTO_APRESENTACAO)
                     continue
                 try:
                     saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
