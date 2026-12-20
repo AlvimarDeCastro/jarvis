@@ -20,6 +20,10 @@ APP_SECRET = os.environ.get("META_APP_SECRET", "")  # opcional: valida assinatur
 ADVOGADO = os.environ.get("ADVOGADO_WHATSAPP", "")  # numero que recebe os resumos, ex. 5531999999999
 MODELO = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GRAPH = "https://graph.facebook.com/v21.0"
+# Audio de apresentacao do Jarvis, enviado so na primeira mensagem de cada cliente (mp3/ogg publico)
+AUDIO_APRESENTACAO = os.environ.get(
+    "JARVIS_AUDIO_URL",
+    "https://cdn.creativeclaw.co/u/f9e5b5a4/audio/39a45edf-23f4-4cd8-9b0a-78b906c02a8f.mp3")
 
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
@@ -76,6 +80,16 @@ async def enviar(numero: str, texto: str):
                                "type": "text", "text": {"body": texto[:4096]}})
         if r.status_code >= 400:
             log.error("Falha ao enviar para %s: %s", numero, r.text)
+
+
+async def enviar_audio(numero: str, link: str):
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.post(f"{GRAPH}/{PHONE_ID}/messages",
+                         headers={"Authorization": f"Bearer {TOKEN}"},
+                         json={"messaging_product": "whatsapp", "to": numero,
+                               "type": "audio", "audio": {"link": link}})
+        if r.status_code >= 400:
+            log.error("Falha ao enviar audio para %s: %s", numero, r.text)
 
 
 async def baixar_midia(media_id: str) -> tuple[bytes, str]:
@@ -157,6 +171,7 @@ async def receber(request: Request):
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
+                primeira = len(historico[numero]) == 0
                 try:
                     saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
                 except Exception:
@@ -166,6 +181,8 @@ async def receber(request: Request):
                 cliente = RESUMO.sub("", saida).strip()
                 if cliente:
                     await enviar(numero, cliente)
+                if primeira and AUDIO_APRESENTACAO:
+                    await enviar_audio(numero, AUDIO_APRESENTACAO)
                 if resumo and ADVOGADO:
                     await enviar(ADVOGADO, f"📋 Resumo Jarvis ({numero}):\n{resumo.group(1).strip()}")
     return {"ok": True}
