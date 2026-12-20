@@ -1,6 +1,6 @@
 """Jarvis WhatsApp: conexao direta Meta (WhatsApp Cloud API) -> Gemini, sem intermediario."""
 import hashlib, hmac, logging, os, re, time
-from collections import defaultdict, deque
+from collections import deque
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -9,6 +9,7 @@ from google import genai
 from google.genai import types
 
 from app.prompt import montar_prompt
+from app import memoria
 
 log = logging.getLogger("jarvis")
 logging.basicConfig(level=logging.INFO)
@@ -27,7 +28,6 @@ AUDIO_APRESENTACAO = os.environ.get(
 
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
-historico: dict[str, deque] = defaultdict(lambda: deque(maxlen=30))  # memoria por cliente
 vistos: deque = deque(maxlen=500)  # evita responder 2x a mesma mensagem (a Meta reenvia)
 RESUMO = re.compile(r"\[RESUMO_ADVOGADO\](.*?)\[/RESUMO_ADVOGADO\]", re.S)
 
@@ -61,14 +61,14 @@ def gerar(**kw):
 
 
 def responder_ia(numero: str, nome: str, texto: str) -> str:
-    h = historico[numero]
-    h.append(types.Content(role="user", parts=[types.Part(text=f"[{nome}] {texto}" if nome else texto)]))
+    memoria.adicionar(numero, "user", f"[{nome}] {texto}" if nome else texto)
+    h = [types.Content(role=m["role"], parts=[types.Part(text=m["text"])]) for m in memoria.carregar(numero)]
     r = gerar(
-        contents=list(h),
+        contents=h,
         config=types.GenerateContentConfig(system_instruction=PROMPT, temperature=0.4),
     )
     saida = (r.text or "").strip()
-    h.append(types.Content(role="model", parts=[types.Part(text=saida)]))
+    memoria.adicionar(numero, "model", saida)
     return saida
 
 
@@ -171,15 +171,14 @@ async def receber(request: Request):
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
-                primeira = len(historico[numero]) == 0
+                primeira = len(memoria.carregar(numero)) == 0
                 if primeira and AUDIO_APRESENTACAO:
-                    # Primeiro contato: responde SO com o audio de apresentacao do Jarvis
+                    # Primeiro contato (ou mais de 24h sem falar): responde SO com o audio do Jarvis
                     texto = await converter(msg)
                     nome = nomes.get(numero, "")
-                    h = historico[numero]
-                    h.append(types.Content(role="user", parts=[types.Part(text=f"[{nome}] {texto}" if nome else texto)]))
-                    h.append(types.Content(role="model", parts=[types.Part(
-                        text="(audio enviado) Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")]))
+                    memoria.adicionar(numero, "user", f"[{nome}] {texto}" if nome else texto)
+                    memoria.adicionar(numero, "model",
+                        "(audio enviado) Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")
                     await enviar_audio(numero, AUDIO_APRESENTACAO)
                     continue
                 try:
