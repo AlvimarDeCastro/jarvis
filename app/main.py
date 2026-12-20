@@ -28,6 +28,9 @@ AUDIO_APRESENTACAO = os.environ.get(
 
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+# Quando o advogado responde pelo app do celular (coexistencia), o Jarvis pausa nesse cliente
+PAUSA_MIN = float(os.environ.get("PAUSA_MINUTOS", "120"))
+pausados: dict[str, float] = {}
 vistos: deque = deque(maxlen=500)  # evita responder 2x a mesma mensagem (a Meta reenvia)
 RESUMO = re.compile(r"\[RESUMO_ADVOGADO\](.*?)\[/RESUMO_ADVOGADO\]", re.S)
 
@@ -211,12 +214,24 @@ async def receber(request: Request):
     for entry in dados.get("entry", []):
         for ch in entry.get("changes", []):
             v = ch.get("value", {})
+            if ch.get("field") == "smb_message_echoes":
+                for e in v.get("message_echoes", []):
+                    cliente = e.get("to")
+                    if cliente:
+                        pausados[cliente] = time.time()
+                        memoria.adicionar(cliente, "model", "(o advogado respondeu pessoalmente pelo celular)")
+                        log.info("Advogado assumiu a conversa com %s; Jarvis pausado", cliente)
+                continue
             nomes = {c["wa_id"]: c.get("profile", {}).get("name", "") for c in v.get("contacts", [])}
             for msg in v.get("messages", []):
                 if msg["id"] in vistos:
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
+                if time.time() - pausados.get(numero, 0) < PAUSA_MIN * 60:
+                    # advogado esta atendendo: so registra, nao responde
+                    memoria.adicionar(numero, "user", await converter(msg))
+                    continue
                 if msg.get("type") == "text" and msg["text"]["body"].strip().lower() == "#reiniciar":
                     memoria.limpar(numero)  # comando de teste: apaga a conversa deste numero
                     await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
