@@ -23,7 +23,7 @@ GRAPH = "https://graph.facebook.com/v21.0"
 # Audio de apresentacao do Jarvis, enviado so na primeira mensagem de cada cliente (mp3/ogg publico)
 AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
-    "https://cdn.creativeclaw.co/u/f9e5b5a4/audio/39a45edf-23f4-4cd8-9b0a-78b906c02a8f.mp3")
+    "https://cdn.creativeclaw.co/u/f9e5b5a4/audio/08a1c12e-fe4a-4d3f-b937-b16c49b448d5.mp3")
 
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
