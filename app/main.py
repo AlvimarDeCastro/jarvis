@@ -65,15 +65,39 @@ async def enviar(numero: str, texto: str):
             log.error("Falha ao enviar para %s: %s", numero, r.text)
 
 
-def converter(msg: dict) -> str:
+async def baixar_midia(media_id: str) -> tuple[bytes, str]:
+    """Baixa um arquivo do WhatsApp (2 passos: pega a URL, depois o conteudo)."""
+    h = {"Authorization": f"Bearer {TOKEN}"}
+    async with httpx.AsyncClient(timeout=60) as c:
+        info = (await c.get(f"{GRAPH}/{media_id}", headers=h)).raise_for_status().json()
+        arq = (await c.get(info["url"], headers=h)).raise_for_status()
+        return arq.content, info.get("mime_type", "audio/ogg").split(";")[0]
+
+
+def transcrever(audio: bytes, mime: str) -> str:
+    r = gemini.models.generate_content(
+        model=MODELO,
+        contents=[types.Part.from_bytes(data=audio, mime_type=mime),
+                  "Transcreva este audio em portugues, palavra por palavra. "
+                  "Responda so com a transcricao. Se nao houver fala, responda: (audio sem fala)"],
+    )
+    return (r.text or "").strip()
+
+
+async def converter(msg: dict) -> str:
     t = msg.get("type")
+    if t == "audio":
+        try:
+            audio, mime = await baixar_midia(msg["audio"]["id"])
+            return f"(audio do cliente, transcrito): {transcrever(audio, mime)}"
+        except Exception:
+            log.exception("Falha ao transcrever audio")
+            return "(cliente enviou um audio que nao consegui ouvir; peca para escrever ou reenviar)"
     if t == "text":
         return msg["text"]["body"]
     if t in ("image", "document", "video"):
         leg = msg.get(t, {}).get("caption", "")
         return f"(cliente enviou {t}{' com legenda: ' + leg if leg else ''})"
-    if t == "audio":
-        return "(cliente enviou um audio; ainda nao consigo ouvir)"
     return f"(mensagem do tipo {t})"
 
 
@@ -96,7 +120,7 @@ async def receber(request: Request):
                 vistos.append(msg["id"])
                 numero = msg["from"]
                 try:
-                    saida = responder_ia(numero, nomes.get(numero, ""), converter(msg))
+                    saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
                 except Exception:
                     log.exception("Erro no Gemini")
                     saida = "Recebi sua mensagem! Ja te respondo em instantes."
