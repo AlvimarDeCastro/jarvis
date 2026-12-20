@@ -31,7 +31,7 @@ AUDIO_APRESENTACAO = os.environ.get(
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
 # Quando o advogado responde pelo app do celular (coexistencia), o Jarvis pausa nesse cliente
-PAUSA_MIN = float(os.environ.get("PAUSA_MINUTOS", "120"))
+PAUSA_MIN = float(os.environ.get("PAUSA_MINUTOS", "60"))
 MARCA = re.compile(r"\(o advogado respondeu pessoalmente pelo celular @(\d+)\)")
 
 
@@ -39,6 +39,8 @@ def ultima_intervencao(numero: str) -> float:
     """Horario da ultima resposta manual do advogado (fica gravado na memoria de 24h)."""
     for m in reversed(memoria.carregar(numero)):
         if m["role"] == "model":
+            if "(o advogado devolveu a conversa ao Jarvis" in m["text"]:
+                return 0.0
             achou = MARCA.search(m["text"])
             if achou:
                 return float(achou.group(1))
@@ -229,6 +231,15 @@ async def receber(request: Request):
             if ch.get("field") == "smb_message_echoes":
                 for e in v.get("message_echoes", []):
                     cliente = e.get("to")
+                    corpo = (e.get("text") or {}).get("body", "").strip().lower() if e.get("type") == "text" else ""
+                    if cliente and corpo == "#retomar":
+                        memoria.adicionar(cliente, "model", "(o advogado devolveu a conversa ao Jarvis @0)")
+                        log.info("Advogado devolveu %s ao Jarvis", cliente)
+                        continue
+                    if cliente and corpo == "#reiniciar":
+                        memoria.limpar(cliente)
+                        log.info("Advogado reiniciou a conversa com %s", cliente)
+                        continue
                     if cliente:
                         memoria.adicionar(cliente, "model",
                                           f"(o advogado respondeu pessoalmente pelo celular @{int(time.time())})")
