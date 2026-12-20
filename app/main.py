@@ -82,7 +82,7 @@ def responder_ia(numero: str, nome: str, texto: str) -> str:
     h = [types.Content(role=m["role"], parts=[types.Part(text=m["text"])]) for m in memoria.carregar(numero)]
     r = gerar(
         contents=h,
-        config=types.GenerateContentConfig(system_instruction=PROMPT, temperature=0.4),
+        config=types.GenerateContentConfig(system_instruction=PROMPT, temperature=0.2),
     )
     saida = (r.text or "").strip()
     memoria.adicionar(numero, "model", saida)
