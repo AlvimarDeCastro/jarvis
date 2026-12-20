@@ -57,3 +57,13 @@ def adicionar(numero: str, role: str, text: str):
 def carregar_mem(numero: str) -> list:
     t, msgs = _mem[numero]
     return msgs if time.time() - t < HORAS * 3600 else []
+
+
+def limpar(numero: str):
+    _mem.pop(numero, None)
+    if _ok:
+        try:
+            with psycopg.connect(URL, autocommit=True) as c:
+                c.execute("DELETE FROM conversas WHERE numero=%s", (numero,))
+        except Exception:
+            log.exception("Falha ao limpar historico")

@@ -217,6 +217,10 @@ async def receber(request: Request):
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
+                if msg.get("type") == "text" and msg["text"]["body"].strip().lower() == "#reiniciar":
+                    memoria.limpar(numero)  # comando de teste: apaga a conversa deste numero
+                    await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
+                    continue
                 primeira = len(memoria.carregar(numero)) == 0
                 if primeira and AUDIO_APRESENTACAO:
                     # Primeiro contato (ou mais de 24h sem falar): responde SO com o audio do Jarvis
