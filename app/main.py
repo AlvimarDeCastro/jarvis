@@ -30,7 +30,17 @@ PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
 # Quando o advogado responde pelo app do celular (coexistencia), o Jarvis pausa nesse cliente
 PAUSA_MIN = float(os.environ.get("PAUSA_MINUTOS", "120"))
-pausados: dict[str, float] = {}
+MARCA = re.compile(r"\(o advogado respondeu pessoalmente pelo celular @(\d+)\)")
+
+
+def ultima_intervencao(numero: str) -> float:
+    """Horario da ultima resposta manual do advogado (fica gravado na memoria de 24h)."""
+    for m in reversed(memoria.carregar(numero)):
+        if m["role"] == "model":
+            achou = MARCA.search(m["text"])
+            if achou:
+                return float(achou.group(1))
+    return 0.0
 vistos: deque = deque(maxlen=500)  # evita responder 2x a mesma mensagem (a Meta reenvia)
 RESUMO = re.compile(r"\[RESUMO_ADVOGADO\](.*?)\[/RESUMO_ADVOGADO\]", re.S)
 
@@ -218,8 +228,8 @@ async def receber(request: Request):
                 for e in v.get("message_echoes", []):
                     cliente = e.get("to")
                     if cliente:
-                        pausados[cliente] = time.time()
-                        memoria.adicionar(cliente, "model", "(o advogado respondeu pessoalmente pelo celular)")
+                        memoria.adicionar(cliente, "model",
+                                          f"(o advogado respondeu pessoalmente pelo celular @{int(time.time())})")
                         log.info("Advogado assumiu a conversa com %s; Jarvis pausado", cliente)
                 continue
             nomes = {c["wa_id"]: c.get("profile", {}).get("name", "") for c in v.get("contacts", [])}
@@ -228,7 +238,7 @@ async def receber(request: Request):
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
-                if time.time() - pausados.get(numero, 0) < PAUSA_MIN * 60:
+                if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
                     memoria.adicionar(numero, "user", await converter(msg))
                     continue
