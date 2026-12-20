@@ -238,13 +238,13 @@ async def receber(request: Request):
                     continue
                 vistos.append(msg["id"])
                 numero = msg["from"]
-                if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
-                    # advogado esta atendendo: so registra, nao responde
-                    memoria.adicionar(numero, "user", await converter(msg))
-                    continue
                 if msg.get("type") == "text" and msg["text"]["body"].strip().lower() == "#reiniciar":
                     memoria.limpar(numero)  # comando de teste: apaga a conversa deste numero
                     await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
+                    continue
+                if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
+                    # advogado esta atendendo: so registra, nao responde
+                    memoria.adicionar(numero, "user", await converter(msg))
                     continue
                 primeira = len(memoria.carregar(numero)) == 0
                 if primeira and AUDIO_APRESENTACAO:
