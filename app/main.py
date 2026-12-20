@@ -172,6 +172,16 @@ async def receber(request: Request):
                 vistos.append(msg["id"])
                 numero = msg["from"]
                 primeira = len(historico[numero]) == 0
+                if primeira and AUDIO_APRESENTACAO:
+                    # Primeiro contato: responde SO com o audio de apresentacao do Jarvis
+                    texto = await converter(msg)
+                    nome = nomes.get(numero, "")
+                    h = historico[numero]
+                    h.append(types.Content(role="user", parts=[types.Part(text=f"[{nome}] {texto}" if nome else texto)]))
+                    h.append(types.Content(role="model", parts=[types.Part(
+                        text="(audio enviado) Eu sou o Jarvis, assistente do doutor Alvimar. Como posso te ajudar?")]))
+                    await enviar_audio(numero, AUDIO_APRESENTACAO)
+                    continue
                 try:
                     saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
                 except Exception:
@@ -181,8 +191,6 @@ async def receber(request: Request):
                 cliente = RESUMO.sub("", saida).strip()
                 if cliente:
                     await enviar(numero, cliente)
-                if primeira and AUDIO_APRESENTACAO:
-                    await enviar_audio(numero, AUDIO_APRESENTACAO)
                 if resumo and ADVOGADO:
                     await enviar(ADVOGADO, f"📋 Resumo Jarvis ({numero}):\n{resumo.group(1).strip()}")
     return {"ok": True}
