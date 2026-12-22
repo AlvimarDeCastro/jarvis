@@ -39,6 +39,16 @@ NATAL_ATE = os.environ.get("JARVIS_NATAL_ATE", "2027-01-10")  # depois desta dat
 FELICITACAO = re.compile(r"feliz\s+natal|boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano|"
                          r"[oó]timo\s+natal|bom\s+natal|santo\s+natal|ano\s+novo\s+(aben[cç]oado|de\s+paz)", re.I)
 MARCA_NATAL = "(audio de Natal enviado)"
+# Resposta a felicitacao que o Dr. Alvimar ja mandou ("pra voce tambem", "igualmente"): so agradece
+RETRIBUICAO = re.compile(r"tamb[eé]m|igualmente|pra\s+voc[eê]|para\s+voc[eê]|pro\s+senhor|para\s+o\s+senhor|"
+                         r"\bvc\s+tb\b|\btb\b|\btbm\b|obrigad", re.I)
+TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigado! 😊")
+
+
+def e_retribuicao(texto: str) -> bool:
+    """Felicitacao de volta, ex.: "Feliz Natal pra voce tambem!", "Igualmente, boas festas"."""
+    corpo = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto).strip()
+    return e_felicitacao(texto) and bool(RETRIBUICAO.search(corpo))
 
 
 def e_felicitacao(texto: str) -> bool:
@@ -280,13 +290,20 @@ async def receber(request: Request):
                     memoria.limpar(numero)  # comando de teste: apaga a conversa deste numero
                     await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
                     continue
+                texto_msg = await converter(msg)
+                if e_retribuicao(texto_msg):
+                    # o Dr. Alvimar ja mandou a mensagem de fim de ano: so agradece (mesmo com o Jarvis pausado)
+                    nome = nomes.get(numero, "")
+                    memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
+                    memoria.adicionar(numero, "model", TEXTO_AGRADECE)
+                    await enviar(numero, TEXTO_AGRADECE)
+                    continue
                 if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
-                    memoria.adicionar(numero, "user", await converter(msg))
+                    memoria.adicionar(numero, "user", texto_msg)
                     continue
                 historico = memoria.carregar(numero)
                 primeira = len(historico) == 0
-                texto_msg = await converter(msg)
                 ja_natal = any(MARCA_NATAL in str(h) for h in historico)
                 if AUDIO_NATAL and not ja_natal and e_felicitacao(texto_msg):
                     nome = nomes.get(numero, "")
