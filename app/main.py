@@ -1,5 +1,6 @@
 """Jarvis WhatsApp: conexao direta Meta (WhatsApp Cloud API) -> Gemini, sem intermediario."""
 import hashlib, hmac, logging, os, re, time
+from pathlib import Path
 from collections import deque
 
 import httpx
@@ -27,6 +28,35 @@ TEXTO_APRESENTACAO = os.environ.get(
 AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
     "https://cdn.creativeclaw.co/u/f9e5b5a4/audio/08a1c12e-fe4a-4d3f-b937-b16c49b448d5.mp3")
+
+# Resposta de Feliz Natal / Ano Novo: audio do Jarvis com musica + o mesmo texto, uma vez por contato
+AUDIO_NATAL = os.environ.get(
+    "JARVIS_AUDIO_NATAL_URL",
+    str(Path(__file__).resolve().parent.parent / "audios" / "natal-ano-novo.mp3"))
+TEXTO_NATAL = ("Olá! Aqui é o Jarvis, assistente do Dr. Alvimar. Agradecemos a sua confiança ao longo deste ano, "
+               "e estaremos juntos em 2027! Desejamos a você e à sua família um Feliz Natal e um próspero Ano Novo! 🎄✨")
+NATAL_ATE = os.environ.get("JARVIS_NATAL_ATE", "2027-01-10")  # depois desta data a resposta automatica para
+FELICITACAO = re.compile(r"feliz\s+natal|boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano|"
+                         r"[oó]timo\s+natal|bom\s+natal|santo\s+natal|ano\s+novo\s+(aben[cç]oado|de\s+paz)", re.I)
+MARCA_NATAL = "(audio de Natal enviado)"
+# Resposta a felicitacao que o Dr. Alvimar ja mandou ("pra voce tambem", "igualmente"): so agradece
+RETRIBUICAO = re.compile(r"tamb[eé]m|igualmente|pra\s+voc[eê]|para\s+voc[eê]|pro\s+senhor|para\s+o\s+senhor|"
+                         r"\bvc\s+tb\b|\btb\b|\btbm\b|obrigad", re.I)
+TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigado! 😊")
+
+
+def e_retribuicao(texto: str) -> bool:
+    """Felicitacao de volta, ex.: "Feliz Natal pra voce tambem!", "Igualmente, boas festas"."""
+    corpo = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto).strip()
+    return e_felicitacao(texto) and bool(RETRIBUICAO.search(corpo))
+
+
+def e_felicitacao(texto: str) -> bool:
+    """Mensagem curta de felicitacao de fim de ano (nao pega pedido juridico que so cite o Natal)."""
+    corpo = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto).strip()
+    return (time.strftime("%Y-%m-%d") <= NATAL_ATE and len(corpo) <= 250
+            and bool(FELICITACAO.search(corpo)))
+
 
 PROMPT = montar_prompt()
 gemini = genai.Client(api_key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
@@ -99,7 +129,7 @@ async def enviar(numero: str, texto: str):
             _erro(f"Falha ao enviar texto para {numero}: {r.text}")
 
 
-_audio_media_id: str | None = None
+_audio_media_ids: dict[str, str] = {}
 ultimos_erros: deque = deque(maxlen=20)  # visiveis em /debug?token=WHATSAPP_VERIFY_TOKEN
 
 
@@ -110,28 +140,33 @@ def _erro(txt: str):
 
 async def _subir_audio(link: str) -> str | None:
     """Baixa o mp3 e sobe para a Meta uma vez; reaproveita o media_id."""
-    global _audio_media_id
-    if _audio_media_id:
-        return _audio_media_id
+    if link in _audio_media_ids:
+        return _audio_media_ids[link]
     async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
-        a = await c.get(link)
-        if a.status_code >= 400:
-            _erro(f"Falha ao baixar audio ({a.status_code})")
-            return None
+        if link.startswith("http"):
+            a = await c.get(link)
+            if a.status_code >= 400:
+                _erro(f"Falha ao baixar audio ({a.status_code})")
+                return None
+            conteudo = a.content
+        else:
+            conteudo = Path(link).read_bytes()  # arquivo do proprio repositorio (pasta audios/)
         r = await c.post(f"{GRAPH}/{PHONE_ID}/media",
                          headers={"Authorization": f"Bearer {TOKEN}"},
                          data={"messaging_product": "whatsapp", "type": "audio/mpeg"},
-                         files={"file": ("jarvis.mp3", a.content, "audio/mpeg")})
+                         files={"file": ("jarvis.mp3", conteudo, "audio/mpeg")})
         if r.status_code >= 400:
             _erro(f"Falha ao subir audio para a Meta: {r.text}")
             return None
-        _audio_media_id = r.json().get("id")
-        return _audio_media_id
+        _audio_media_ids[link] = r.json().get("id")
+        return _audio_media_ids[link]
 
 
 async def enviar_audio(numero: str, link: str) -> bool:
     try:
         mid = await _subir_audio(link)
+        if not mid and not link.startswith("http"):
+            return False
         audio = {"id": mid} if mid else {"link": link}
         async with httpx.AsyncClient(timeout=20) as c:
             r = await c.post(f"{GRAPH}/{PHONE_ID}/messages",
@@ -141,7 +176,7 @@ async def enviar_audio(numero: str, link: str) -> bool:
         if r.status_code >= 400:
             _erro(f"Falha ao enviar audio para {numero}: {r.text}")
             return False
-        log.info("Audio de apresentacao enviado para %s", numero)
+        log.info("Audio enviado para %s", numero)
         return True
     except Exception as e:
         _erro(f"Erro no envio do audio para {numero}: {e!r}")
@@ -152,7 +187,7 @@ async def enviar_audio(numero: str, link: str) -> bool:
 def debug(token: str = ""):
     if token != VERIFY:
         raise HTTPException(403)
-    return {"erros": list(ultimos_erros), "audio_media_id": _audio_media_id}
+    return {"erros": list(ultimos_erros), "audio_media_ids": _audio_media_ids}
 
 
 async def baixar_midia(media_id: str) -> tuple[bytes, str]:
@@ -255,14 +290,31 @@ async def receber(request: Request):
                     memoria.limpar(numero)  # comando de teste: apaga a conversa deste numero
                     await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
                     continue
+                texto_msg = await converter(msg)
+                if e_retribuicao(texto_msg):
+                    # o Dr. Alvimar ja mandou a mensagem de fim de ano: so agradece (mesmo com o Jarvis pausado)
+                    nome = nomes.get(numero, "")
+                    memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
+                    memoria.adicionar(numero, "model", TEXTO_AGRADECE)
+                    await enviar(numero, TEXTO_AGRADECE)
+                    continue
                 if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
-                    memoria.adicionar(numero, "user", await converter(msg))
+                    memoria.adicionar(numero, "user", texto_msg)
                     continue
-                primeira = len(memoria.carregar(numero)) == 0
+                historico = memoria.carregar(numero)
+                primeira = len(historico) == 0
+                ja_natal = any(MARCA_NATAL in str(h) for h in historico)
+                if AUDIO_NATAL and not ja_natal and e_felicitacao(texto_msg):
+                    nome = nomes.get(numero, "")
+                    memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
+                    memoria.adicionar(numero, "model", f"{MARCA_NATAL} {TEXTO_NATAL}")
+                    await enviar_audio(numero, AUDIO_NATAL)
+                    await enviar(numero, TEXTO_NATAL)
+                    continue
                 if primeira and AUDIO_APRESENTACAO:
                     # Primeiro contato (ou mais de 24h sem falar): responde SO com o audio do Jarvis
-                    texto = await converter(msg)
+                    texto = texto_msg
                     nome = nomes.get(numero, "")
                     memoria.adicionar(numero, "user", f"[{nome}] {texto}" if nome else texto)
                     memoria.adicionar(numero, "model",
@@ -271,7 +323,7 @@ async def receber(request: Request):
                     await enviar(numero, TEXTO_APRESENTACAO)
                     continue
                 try:
-                    saida = responder_ia(numero, nomes.get(numero, ""), await converter(msg))
+                    saida = responder_ia(numero, nomes.get(numero, ""), texto_msg)
                 except Exception:
                     log.exception("Erro no Gemini")
                     saida = "Recebi sua mensagem! Ja te respondo em instantes."
