@@ -1,5 +1,6 @@
 """Monta o prompt do Jarvis a partir das skills copiadas em prompts/."""
 import os
+import time
 from pathlib import Path
 
 P = Path(__file__).resolve().parent.parent / "prompts"
@@ -96,8 +97,25 @@ Esse bloco nao e mostrado ao cliente; vai direto para o advogado.
 """
 
 
+RECESSO_ATE = os.environ.get("RECESSO_ATE", "2027-01-07")  # dia em que o escritorio volta (AAAA-MM-DD)
+RECESSO = """
+RECESSO DO ESCRITORIO (vale ate {volta}; prevalece sobre a regra de cliente que ja tem processo): o escritorio esta de recesso e retorna no dia {volta_br}.
+Se o cliente perguntar sobre processo em andamento (andamento, audiencia, prazo, sentenca, alvara, duvida
+sobre o caso), responda APENAS, em 1 linha, que o escritorio esta de recesso e pedir para ele entrar em
+contato novamente a partir de {volta_br}. Nao faca perguntas, nao diga que vai repassar e nao gere
+[RESUMO_ADVOGADO]. Caso novo segue a triagem normal.
+EXCECAO - CASO CRIMINAL URGENTE (prisao, flagrante, audiencia de custodia, mandado de prisao ou de busca,
+pessoa detida na delegacia): NAO fale de recesso. Diga que o Dr. Alvimar esta sendo avisado agora, pergunte
+so o essencial (nome completo de quem foi preso, onde esta - delegacia/presidio - e quando aconteceu) e gere
+JA na primeira resposta o [RESUMO_ADVOGADO] com URGENCIA MAXIMA.
+"""
+
+
 def montar_prompt() -> str:
     partes = [CABECALHO]
+    if time.strftime("%Y-%m-%d") < RECESSO_ATE:
+        a, m, d = RECESSO_ATE.split("-")
+        partes.append(RECESSO.format(volta=RECESSO_ATE, volta_br=f"{d}/{m}/{a}"))
     for a in ARQUIVOS:
         partes.append(f"\n\n===== {a} =====\n" + (P / a).read_text(encoding="utf-8"))
     pix = os.environ.get("DADOS_PIX", "(dados do PIX: peça ao advogado)").replace("\\n", "\n")
