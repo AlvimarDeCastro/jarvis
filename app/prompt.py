@@ -101,10 +101,9 @@ RECESSO_ATE = os.environ.get("RECESSO_ATE", "2027-01-07")  # dia em que o escrit
 RECESSO = """
 RECESSO DO ESCRITORIO (vale ate {volta}; prevalece sobre a regra de cliente que ja tem processo): o escritorio esta de recesso e retorna no dia {volta_br}.
 Se o cliente perguntar sobre processo em andamento (andamento, audiencia, prazo, sentenca, alvara, duvida
-sobre o caso), responda em 1 a 2 linhas que o escritorio esta de recesso e que o Dr. Alvimar retorna no dia
-{volta_br}, quando dara retorno. Nao prometa resposta antes disso. Pergunte o nome completo so se ainda nao
-souber, e gere o [RESUMO_ADVOGADO] com a duvida. Caso novo segue a triagem normal, avisando do retorno em
-{volta_br} ao encerrar.
+sobre o caso), responda APENAS, em 1 linha, que o escritorio esta de recesso e pedir para ele entrar em
+contato novamente a partir de {volta_br}. Nao faca perguntas, nao diga que vai repassar e nao gere
+[RESUMO_ADVOGADO]. Caso novo segue a triagem normal.
 EXCECAO - CASO CRIMINAL URGENTE (prisao, flagrante, audiencia de custodia, mandado de prisao ou de busca,
 pessoa detida na delegacia): NAO fale de recesso. Diga que o Dr. Alvimar esta sendo avisado agora, pergunte
 so o essencial (nome completo de quem foi preso, onde esta - delegacia/presidio - e quando aconteceu) e gere
