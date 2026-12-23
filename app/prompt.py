@@ -104,7 +104,11 @@ Se o cliente perguntar sobre processo em andamento (andamento, audiencia, prazo,
 sobre o caso), responda em 1 a 2 linhas que o escritorio esta de recesso e que o Dr. Alvimar retorna no dia
 {volta_br}, quando dara retorno. Nao prometa resposta antes disso. Pergunte o nome completo so se ainda nao
 souber, e gere o [RESUMO_ADVOGADO] com a duvida. Caso novo segue a triagem normal, avisando do retorno em
-{volta_br} ao encerrar. Prisao, flagrante, mandado ou prazo vencendo: marque URGENCIA MAXIMA no resumo.
+{volta_br} ao encerrar.
+EXCECAO - CASO CRIMINAL URGENTE (prisao, flagrante, audiencia de custodia, mandado de prisao ou de busca,
+pessoa detida na delegacia): NAO fale de recesso. Diga que o Dr. Alvimar esta sendo avisado agora, pergunte
+so o essencial (nome completo de quem foi preso, onde esta - delegacia/presidio - e quando aconteceu) e gere
+JA na primeira resposta o [RESUMO_ADVOGADO] com URGENCIA MAXIMA.
 """
 
 
