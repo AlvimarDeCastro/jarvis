@@ -211,7 +211,9 @@ def transcrever(audio: bytes, mime: str) -> str:
 def ler_documento(dados: bytes, mime: str) -> str:
     r = gerar(
         contents=[types.Part.from_bytes(data=dados, mime_type=mime),
-                  "Voce e assistente de um escritorio de advocacia (criminal e trabalhista). "
+                  "Se a imagem for so um cartao ou mensagem de felicitacao de fim de ano (Feliz Natal, "
+                  "Boas Festas, Feliz Ano Novo), sem documento de caso, responda exatamente: CARTAO_FESTAS. "
+                  "Caso contrario: voce e assistente de um escritorio de advocacia (criminal e trabalhista). "
                   "Diga em 1 linha que documento e este (ex.: RG, CTPS, extrato FGTS, contracheque, "
                   "TRCT, mandado, nota de culpa, boletim de ocorrencia, print de conversa, comprovante PIX). "
                   "Depois liste os dados importantes para o caso (nomes, CPF, datas, valores, numero do "
@@ -240,6 +242,8 @@ async def converter(msg: dict) -> str:
             if not (mime.startswith("image/") or mime == "application/pdf"):
                 return f"(cliente enviou o arquivo {nome or mime}; formato que nao consigo abrir, peca PDF ou foto)"
             leitura = ler_documento(dados, mime)
+            if "CARTAO_FESTAS" in leitura:
+                return f"(cliente enviou um cartão de Feliz Natal e Ano Novo{', legenda: ' + leg if leg else ''})"
             return (f"(cliente enviou {'foto' if t == 'image' else 'documento ' + nome}"
                     f"{', legenda: ' + leg if leg else ''}. Conteudo lido): {leitura}")
         except Exception:
@@ -291,27 +295,27 @@ async def receber(request: Request):
                     await enviar(numero, "Conversa reiniciada. Mande uma nova mensagem para testar.")
                     continue
                 texto_msg = await converter(msg)
-                if e_retribuicao(texto_msg):
-                    # o Dr. Alvimar ja mandou a mensagem de fim de ano: so agradece (mesmo com o Jarvis pausado)
+                historico = memoria.carregar(numero)
+                if e_felicitacao(texto_msg):
                     nome = nomes.get(numero, "")
+                    ja_natal = any(MARCA_NATAL in str(h) for h in historico)
+                    advogado_falou = any("o advogado respondeu pessoalmente" in str(h) for h in historico)
+                    pausado = time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60
                     memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
-                    memoria.adicionar(numero, "model", TEXTO_AGRADECE)
-                    await enviar(numero, TEXTO_AGRADECE)
+                    if e_retribuicao(texto_msg) or ja_natal or advogado_falou or pausado:
+                        # a mensagem de fim de ano ja foi enviada (pelo Jarvis ou pelo Dr. Alvimar): so agradece
+                        memoria.adicionar(numero, "model", TEXTO_AGRADECE)
+                        await enviar(numero, TEXTO_AGRADECE)
+                    elif AUDIO_NATAL:
+                        memoria.adicionar(numero, "model", f"{MARCA_NATAL} {TEXTO_NATAL}")
+                        await enviar_audio(numero, AUDIO_NATAL)
+                        await enviar(numero, TEXTO_NATAL)
                     continue
                 if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
                     memoria.adicionar(numero, "user", texto_msg)
                     continue
-                historico = memoria.carregar(numero)
                 primeira = len(historico) == 0
-                ja_natal = any(MARCA_NATAL in str(h) for h in historico)
-                if AUDIO_NATAL and not ja_natal and e_felicitacao(texto_msg):
-                    nome = nomes.get(numero, "")
-                    memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
-                    memoria.adicionar(numero, "model", f"{MARCA_NATAL} {TEXTO_NATAL}")
-                    await enviar_audio(numero, AUDIO_NATAL)
-                    await enviar(numero, TEXTO_NATAL)
-                    continue
                 if primeira and AUDIO_APRESENTACAO:
                     # Primeiro contato (ou mais de 24h sem falar): responde SO com o audio do Jarvis
                     texto = texto_msg
