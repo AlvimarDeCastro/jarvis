@@ -316,7 +316,12 @@ async def receber(request: Request):
                     memoria.adicionar(numero, "user", texto_msg)
                     continue
                 primeira = len(historico) == 0
-                if primeira and AUDIO_APRESENTACAO:
+                corpo_msg = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto_msg)
+                completa = len(re.findall(r"\w+", corpo_msg)) >= 8 and not corpo_msg.startswith("(")
+                if primeira and completa:
+                    # Primeiro contato ja explicando o caso: responde direto, sem o audio de apresentacao
+                    texto_msg = "(primeiro contato: a apresentacao NAO foi enviada) " + texto_msg
+                elif primeira and AUDIO_APRESENTACAO:
                     # Primeiro contato (ou mais de 24h sem falar): responde SO com o audio do Jarvis
                     texto = texto_msg
                     nome = nomes.get(numero, "")
