@@ -5,12 +5,13 @@ from collections import deque
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from google import genai
 from google.genai import types
 
 from app.prompt import montar_prompt
 from app import memoria
+from app.privacidade import HTML as HTML_PRIVACIDADE
 
 log = logging.getLogger("jarvis")
 logging.basicConfig(level=logging.INFO)
@@ -79,6 +80,11 @@ vistos: deque = deque(maxlen=500)  # evita responder 2x a mesma mensagem (a Meta
 RESUMO = re.compile(r"\[RESUMO_ADVOGADO\](.*?)\[/RESUMO_ADVOGADO\]", re.S)
 
 app = FastAPI(title="Jarvis WhatsApp")
+
+
+@app.get("/privacidade", response_class=HTMLResponse)
+def privacidade():
+    return HTML_PRIVACIDADE
 
 
 @app.get("/health")
