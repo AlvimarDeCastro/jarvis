@@ -17,7 +17,7 @@ HTML = """<!DOCTYPE html>
 <p>Escritório do Dr. Alvimar de Castro (advocacia)</p>
 
 <p>Esta política explica como funciona o atendimento automático do escritório pelo WhatsApp, feito pelo
-assistente virtual Jarvis, e o que acontece com os dados de quem entra em contato.</p>
+assistente virtual Ária, e o que acontece com os dados de quem entra em contato.</p>
 
 <h2>1. Quais dados recebemos</h2>
 <p>Quando você manda mensagem para o número do escritório, o sistema recebe:</p>

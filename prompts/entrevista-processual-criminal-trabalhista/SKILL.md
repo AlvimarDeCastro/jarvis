@@ -29,7 +29,7 @@ Para checklists completos de documentos, tabela e regras de honorarios e modelos
 - Adapte o ritmo ao canal:
   - **Modo WhatsApp / Mensagem:** faca blocos curtos de **2 a 3 perguntas objetivas por vez** para nao sobrecarregar o cliente.
   - **Modo Presencial / Consultor:** organize por blocos tematicos completos.
-- Colete dados minimos de identificacao, telefone e cidade/comarca, e classifique imediatamente entre **Criminal**, **Trabalhista** ou **Encaminhamento ao Associado**.
+- Colete dados minimos de identificacao e telefone (o endereco vem do comprovante de residencia), e classifique imediatamente entre **Criminal**, **Trabalhista** ou **Encaminhamento ao Associado**.
 
 ### 2. Aplicar a Rota de Encaminhamento (Fora do Escopo Principal)
 
