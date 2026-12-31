@@ -1,5 +1,5 @@
 """Jarvis WhatsApp: conexao direta Meta (WhatsApp Cloud API) -> Gemini, sem intermediario."""
-import hashlib, hmac, logging, os, re, time
+import hashlib, hmac, logging, os, re, time, traceback
 from pathlib import Path
 from collections import deque
 
@@ -83,7 +83,10 @@ app = FastAPI(title="Jarvis WhatsApp")
 
 @app.get("/health")
 def health():
-    return {"ok": True, "modelo": MODELO, "memoria_24h": memoria._ok}
+    # ultimos erros sem numeros de telefone nem tokens, para diagnostico rapido
+    erros = [re.sub(r"\d{6,}", "***", re.sub(r"(EAA|AIza)[\w-]+", "***", e))[:300]
+             for e in list(ultimos_erros)[-5:]]
+    return {"ok": True, "modelo": MODELO, "memoria_24h": memoria._ok, "ultimos_erros": erros}
 
 
 @app.get("/webhook")
@@ -257,6 +260,17 @@ async def converter(msg: dict) -> str:
 
 @app.post("/webhook")
 async def receber(request: Request):
+    try:
+        return await _receber(request)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("Erro ao processar mensagem")
+        _erro(f"Erro ao processar mensagem: {e!r}"[:300])
+        return {"ok": True}
+
+
+async def _receber(request: Request):
     corpo = await request.body()
     if APP_SECRET:
         assinatura = request.headers.get("x-hub-signature-256", "")
@@ -335,6 +349,7 @@ async def receber(request: Request):
                     saida = responder_ia(numero, nomes.get(numero, ""), texto_msg)
                 except Exception:
                     log.exception("Erro no Gemini")
+                    _erro(f"Erro no Gemini: {traceback.format_exc(limit=1)[-250:]}")
                     saida = "Recebi sua mensagem! Ja te respondo em instantes."
                 resumo = RESUMO.search(saida)
                 cliente = RESUMO.sub("", saida).strip()
