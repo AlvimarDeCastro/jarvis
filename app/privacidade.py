@@ -16,7 +16,7 @@ HTML = """<!DOCTYPE html>
 <h1>Política de Privacidade – Atendimento por WhatsApp</h1>
 <p>Escritório do Dr. Alvimar de Castro (advocacia)</p>
 
-<p>Esta política explica como funciona o atendimento automático do escritório pelo WhatsApp, feito pelo
+<p>Esta política explica como funciona o atendimento automático do escritório pelo WhatsApp, feito pela
 assistente virtual Ária, e o que acontece com os dados de quem entra em contato.</p>
 
 <h2>1. Quais dados recebemos</h2>
@@ -51,7 +51,7 @@ assistente virtual Ária, e o que acontece com os dados de quem entra em contato
 <h2>4. Por quanto tempo guardamos</h2>
 <ul>
   <li>O histórico da conversa (as últimas mensagens, as transcrições dos áudios, o resultado da leitura dos
-      documentos e as respostas do assistente) fica guardado por até 24 horas desde a última mensagem.
+      documentos e as respostas da assistente) fica guardado por até 24 horas desde a última mensagem.
       Depois disso, ele é descartado e é apagado do banco de dados na limpeza automática que o sistema faz
       sempre que recebe uma nova mensagem.</li>
   <li>Os arquivos de áudio, foto e PDF não são guardados pelo sistema: eles são lidos e só o texto
@@ -63,7 +63,7 @@ assistente virtual Ária, e o que acontece com os dados de quem entra em contato
 <h2>5. O que não fazemos</h2>
 <ul>
   <li>Não vendemos nem compartilhamos os seus dados para publicidade.</li>
-  <li>O assistente não informa valores de honorários: esse assunto é tratado diretamente pelo advogado.</li>
+  <li>A assistente não informa valores de honorários: esse assunto é tratado diretamente pelo advogado.</li>
 </ul>
 
 <h2>6. Seus direitos e exclusão dos dados</h2>
