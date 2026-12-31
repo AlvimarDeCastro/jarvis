@@ -31,33 +31,16 @@ AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
     str(Path(__file__).resolve().parent.parent / "audios" / "apresentacao-aria.mp3"))
 
-# Resposta de Feliz Natal / Ano Novo: audio do Jarvis com musica + o mesmo texto, uma vez por contato
-AUDIO_NATAL = os.environ.get(
-    "JARVIS_AUDIO_NATAL_URL",
-    str(Path(__file__).resolve().parent.parent / "audios" / "natal-ano-novo.mp3"))
-TEXTO_NATAL = ("Olá! Aqui é a Ária, assistente do Dr. Alvimar. Agradecemos a sua confiança ao longo deste ano, "
-               "e estaremos juntos em 2027! Desejamos a você e à sua família um Feliz Natal e um próspero Ano Novo! 🎄✨")
-NATAL_ATE = os.environ.get("JARVIS_NATAL_ATE", "2027-01-10")  # depois desta data a resposta automatica para
-FELICITACAO = re.compile(r"feliz\s+natal|boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano|"
-                         r"[oó]timo\s+natal|bom\s+natal|santo\s+natal|ano\s+novo\s+(aben[cç]oado|de\s+paz)", re.I)
-MARCA_NATAL = "(audio de Natal enviado)"
-# Resposta a felicitacao que o Dr. Alvimar ja mandou ("pra voce tambem", "igualmente"): so agradece
-RETRIBUICAO = re.compile(r"tamb[eé]m|igualmente|pra\s+voc[eê]|para\s+voc[eê]|pro\s+senhor|para\s+o\s+senhor|"
-                         r"\bvc\s+tb\b|\btb\b|\btbm\b|obrigad", re.I)
+# Felicitacao curta de Ano Novo ("Feliz ano novo", "Boas festas"): so um agradecimento curto em texto
+FELICITACAO = re.compile(r"boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano(\s+novo)?|"
+                         r"ano\s+novo\s+(aben[cç]oado|de\s+paz)", re.I)
 TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigada! 😊")
 
 
-def e_retribuicao(texto: str) -> bool:
-    """Felicitacao de volta, ex.: "Feliz Natal pra voce tambem!", "Igualmente, boas festas"."""
-    corpo = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto).strip()
-    return e_felicitacao(texto) and bool(RETRIBUICAO.search(corpo))
-
-
 def e_felicitacao(texto: str) -> bool:
-    """Mensagem curta de felicitacao de fim de ano (nao pega pedido juridico que so cite o Natal)."""
+    """Mensagem curta de felicitacao de Ano Novo (nao pega pedido juridico que so cite a data)."""
     corpo = re.sub(r"^\(audio do cliente, transcrito\):\s*", "", texto).strip()
-    return (time.strftime("%Y-%m-%d") <= NATAL_ATE and len(corpo) <= 250
-            and bool(FELICITACAO.search(corpo)))
+    return len(corpo) <= 250 and bool(FELICITACAO.search(corpo))
 
 
 PROMPT = montar_prompt()
@@ -229,9 +212,7 @@ def transcrever(audio: bytes, mime: str) -> str:
 def ler_documento(dados: bytes, mime: str) -> str:
     r = gerar(
         contents=[types.Part.from_bytes(data=dados, mime_type=mime),
-                  "Se a imagem for so um cartao ou mensagem de felicitacao de fim de ano (Feliz Natal, "
-                  "Boas Festas, Feliz Ano Novo), sem documento de caso, responda exatamente: CARTAO_FESTAS. "
-                  "Caso contrario: voce e assistente de um escritorio de advocacia (criminal e trabalhista). "
+                  "Voce e assistente de um escritorio de advocacia (criminal e trabalhista). "
                   "Diga em 1 linha que documento e este (ex.: RG, CTPS, extrato FGTS, contracheque, "
                   "TRCT, mandado, nota de culpa, boletim de ocorrencia, print de conversa, comprovante PIX). "
                   "Depois liste os dados importantes para o caso (nomes, CPF, datas, valores, numero do "
@@ -260,8 +241,6 @@ async def converter(msg: dict) -> str:
             if not (mime.startswith("image/") or mime == "application/pdf"):
                 return f"(cliente enviou o arquivo {nome or mime}; formato que nao consigo abrir, peca PDF ou foto)"
             leitura = ler_documento(dados, mime)
-            if "CARTAO_FESTAS" in leitura:
-                return f"(cliente enviou um cartão de Feliz Natal e Ano Novo{', legenda: ' + leg if leg else ''})"
             return (f"(cliente enviou {'foto' if t == 'image' else 'documento ' + nome}"
                     f"{', legenda: ' + leg if leg else ''}. Conteudo lido): {leitura}")
         except Exception:
@@ -335,19 +314,11 @@ async def _receber(request: Request):
                 texto_msg = await converter(msg)
                 historico = memoria.carregar(numero)
                 if e_felicitacao(texto_msg):
+                    # felicitacao de Ano Novo: so agradece, em texto (mesmo com a Aria pausada)
                     nome = nomes.get(numero, "")
-                    ja_natal = any(MARCA_NATAL in str(h) for h in historico)
-                    advogado_falou = any("o advogado respondeu pessoalmente" in str(h) for h in historico)
-                    pausado = time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60
                     memoria.adicionar(numero, "user", f"[{nome}] {texto_msg}" if nome else texto_msg)
-                    if e_retribuicao(texto_msg) or ja_natal or advogado_falou or pausado:
-                        # a mensagem de fim de ano ja foi enviada (pelo Jarvis ou pelo Dr. Alvimar): so agradece
-                        memoria.adicionar(numero, "model", TEXTO_AGRADECE)
-                        await enviar(numero, TEXTO_AGRADECE)
-                    elif AUDIO_NATAL:
-                        memoria.adicionar(numero, "model", f"{MARCA_NATAL} {TEXTO_NATAL}")
-                        await enviar_audio(numero, AUDIO_NATAL)
-                        await enviar(numero, TEXTO_NATAL)
+                    memoria.adicionar(numero, "model", TEXTO_AGRADECE)
+                    await enviar(numero, TEXTO_AGRADECE)
                     continue
                 if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
