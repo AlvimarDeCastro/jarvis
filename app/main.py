@@ -84,7 +84,7 @@ app = FastAPI(title="Jarvis WhatsApp")
 @app.get("/health")
 def health():
     # ultimos erros sem numeros de telefone nem tokens, para diagnostico rapido
-    erros = [re.sub(r"\d{6,}", "***", re.sub(r"(EAA|AIza)[\w-]+", "***", e))[:300]
+    erros = [re.sub(r"\d{8,}", "***", re.sub(r"(EAA|AIza)[\w-]+", "***", e))[:300]
              for e in list(ultimos_erros)[-5:]]
     return {"ok": True, "modelo": MODELO, "memoria_24h": memoria._ok, "ultimos_erros": erros}
 
@@ -130,10 +130,18 @@ async def enviar(numero: str, texto: str):
                                "type": "text", "text": {"body": texto[:4096]}})
         if r.status_code >= 400:
             _erro(f"Falha ao enviar texto para {numero}: {r.text}")
+        else:
+            log.info("Resposta de texto aceita pela Meta para %s", _mascara(numero))
 
 
 _audio_media_ids: dict[str, str] = {}
 ultimos_erros: deque = deque(maxlen=20)  # visiveis em /debug?token=WHATSAPP_VERIFY_TOKEN
+
+
+def _mascara(numero) -> str:
+    """Telefone escondido: so os 4 ultimos digitos."""
+    n = re.sub(r"\D", "", str(numero or ""))
+    return f"***{n[-4:]}" if n else "***"
 
 
 def _erro(txt: str):
@@ -179,7 +187,7 @@ async def enviar_audio(numero: str, link: str) -> bool:
         if r.status_code >= 400:
             _erro(f"Falha ao enviar audio para {numero}: {r.text}")
             return False
-        log.info("Audio enviado para %s", numero)
+        log.info("Resposta de audio aceita pela Meta para %s", _mascara(numero))
         return True
     except Exception as e:
         _erro(f"Erro no envio do audio para {numero}: {e!r}")
@@ -298,6 +306,15 @@ async def _receber(request: Request):
                                           f"(o advogado respondeu pessoalmente pelo celular @{int(time.time())})")
                         log.info("Advogado assumiu a conversa com %s; Jarvis pausado", cliente)
                 continue
+            for st in v.get("statuses", []):
+                destino = _mascara(st.get("recipient_id"))
+                log.info("Status %s recebido para %s", st.get("status"), destino)
+                if st.get("status") == "failed":
+                    for er in st.get("errors") or [{}]:
+                        detalhe = (er.get("error_data") or {}).get("details", "")
+                        _erro(f"Entrega falhou para {destino}: codigo {er.get('code')} - "
+                              f"{er.get('title') or er.get('message', '')}"
+                              f"{' (' + detalhe + ')' if detalhe else ''}")
             nomes = {c["wa_id"]: c.get("profile", {}).get("name", "") for c in v.get("contacts", [])}
             for msg in v.get("messages", []):
                 if msg["id"] in vistos:
@@ -327,6 +344,8 @@ async def _receber(request: Request):
                     continue
                 if time.time() - ultima_intervencao(numero) < PAUSA_MIN * 60:
                     # advogado esta atendendo: so registra, nao responde
+                    log.info("Mensagem de %s ignorada: Jarvis pausado (advogado respondeu pelo celular)",
+                             _mascara(numero))
                     memoria.adicionar(numero, "user", texto_msg)
                     continue
                 primeira = len(historico) == 0
