@@ -34,6 +34,10 @@ AUDIO_APRESENTACAO = os.environ.get(
 # Felicitacao curta de Ano Novo ("Feliz ano novo", "Boas festas"): so um agradecimento curto em texto
 FELICITACAO = re.compile(r"boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano(\s+novo)?|"
                          r"ano\s+novo\s+(aben[cç]oado|de\s+paz)", re.I)
+# Garantia de urgencia: se a mensagem falar de prisao/mandado e o Gemini nao gerar o resumo, o codigo avisa
+URGENTE = re.compile(r"\bpres[oa]s?\b|\bpris[aã]o\b|flagrante|delegacia|cust[oó]dia|mandado|\bdetid[oa]s?\b",
+                     re.I)
+MARCA_URGENTE = "(resumo urgente enviado ao advogado)"
 TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigada! 😊")
 
 
@@ -354,4 +358,9 @@ async def _receber(request: Request):
                     await enviar(numero, cliente)
                 if resumo and ADVOGADO:
                     await enviar(ADVOGADO, f"📋 Resumo Ária ({numero}):\n{resumo.group(1).strip()}")
+                elif (ADVOGADO and URGENTE.search(texto_msg)
+                      and not any(MARCA_URGENTE in str(h) for h in memoria.carregar(numero))):
+                    memoria.adicionar(numero, "model", MARCA_URGENTE)
+                    await enviar(ADVOGADO, f"📋 Resumo Ária ({numero}):\nURGÊNCIA MÁXIMA (prisão, mandado ou "
+                                           f"delegacia citados pelo cliente)\nMensagem: {texto_msg[:700]}")
     return {"ok": True}
