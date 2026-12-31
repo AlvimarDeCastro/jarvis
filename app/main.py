@@ -26,10 +26,10 @@ GRAPH = "https://graph.facebook.com/v21.0"
 TEXTO_APRESENTACAO = os.environ.get(
     "JARVIS_TEXTO", "Olá! Eu sou a Ária, assistente virtual do doutor Alvimar. Estou aqui para te ouvir. "
     "Me diga o seu nome e como posso te ajudar?")
-# Audio de apresentacao do Jarvis, enviado so na primeira mensagem de cada cliente (mp3/ogg publico)
+# Audio de apresentacao da Aria, enviado so na primeira mensagem de cada cliente (mp3; link ou arquivo do repositorio)
 AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
-    "https://cdn.creativeclaw.co/u/f9e5b5a4/audio/08a1c12e-fe4a-4d3f-b937-b16c49b448d5.mp3")
+    str(Path(__file__).resolve().parent.parent / "audios" / "apresentacao-aria.mp3"))
 
 # Resposta de Feliz Natal / Ano Novo: audio do Jarvis com musica + o mesmo texto, uma vez por contato
 AUDIO_NATAL = os.environ.get(
