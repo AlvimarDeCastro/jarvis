@@ -24,7 +24,8 @@ ADVOGADO = os.environ.get("ADVOGADO_WHATSAPP", "")  # numero que recebe os resum
 MODELO = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GRAPH = "https://graph.facebook.com/v21.0"
 TEXTO_APRESENTACAO = os.environ.get(
-    "JARVIS_TEXTO", "Eu sou o Jarvis, assistente virtual do doutor Alvimar. Diga o seu nome e como posso te ajudar?")
+    "JARVIS_TEXTO", "Olá! Eu sou a Ária, assistente virtual do doutor Alvimar. Estou aqui para te ouvir. "
+    "Me diga o seu nome e como posso te ajudar?")
 # Audio de apresentacao do Jarvis, enviado so na primeira mensagem de cada cliente (mp3/ogg publico)
 AUDIO_APRESENTACAO = os.environ.get(
     "JARVIS_AUDIO_URL",
@@ -34,7 +35,7 @@ AUDIO_APRESENTACAO = os.environ.get(
 AUDIO_NATAL = os.environ.get(
     "JARVIS_AUDIO_NATAL_URL",
     str(Path(__file__).resolve().parent.parent / "audios" / "natal-ano-novo.mp3"))
-TEXTO_NATAL = ("Olá! Aqui é o Jarvis, assistente do Dr. Alvimar. Agradecemos a sua confiança ao longo deste ano, "
+TEXTO_NATAL = ("Olá! Aqui é a Ária, assistente do Dr. Alvimar. Agradecemos a sua confiança ao longo deste ano, "
                "e estaremos juntos em 2027! Desejamos a você e à sua família um Feliz Natal e um próspero Ano Novo! 🎄✨")
 NATAL_ATE = os.environ.get("JARVIS_NATAL_ATE", "2027-01-10")  # depois desta data a resposta automatica para
 FELICITACAO = re.compile(r"feliz\s+natal|boas\s+festas|feliz\s+(ano\s+novo|20\d\d)|pr[oó]spero\s+ano|"
@@ -43,7 +44,7 @@ MARCA_NATAL = "(audio de Natal enviado)"
 # Resposta a felicitacao que o Dr. Alvimar ja mandou ("pra voce tambem", "igualmente"): so agradece
 RETRIBUICAO = re.compile(r"tamb[eé]m|igualmente|pra\s+voc[eê]|para\s+voc[eê]|pro\s+senhor|para\s+o\s+senhor|"
                          r"\bvc\s+tb\b|\btb\b|\btbm\b|obrigad", re.I)
-TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigado! 😊")
+TEXTO_AGRADECE = os.environ.get("JARVIS_TEXTO_AGRADECE", "Muito obrigada! 😊")
 
 
 def e_retribuicao(texto: str) -> bool:
@@ -381,5 +382,5 @@ async def _receber(request: Request):
                 if cliente:
                     await enviar(numero, cliente)
                 if resumo and ADVOGADO:
-                    await enviar(ADVOGADO, f"📋 Resumo Jarvis ({numero}):\n{resumo.group(1).strip()}")
+                    await enviar(ADVOGADO, f"📋 Resumo Ária ({numero}):\n{resumo.group(1).strip()}")
     return {"ok": True}
